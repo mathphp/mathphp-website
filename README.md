@@ -110,3 +110,5 @@ Zero quantities raised to negative powers are checked as structured division
 errors as well.
 Unit responses also verify that normalized `value` and display-unit
 `displayValue` remain distinct after conversion.
+
+[![advertisement](https://ads.servead.net/i/4f0d5608-a565-493a-b938-42cf7056758d.svg)](https://ads.servead.net/c/4f0d5608-a565-493a-b938-42cf7056758d)
