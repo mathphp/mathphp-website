@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 // Deployment marker: private visuals package integration (2026-08-27).
 
+require dirname(__DIR__) . '/pages.php';
 require dirname(__DIR__) . '/vendor/autoload.php';
 
 $unitsAutoload = dirname(__DIR__) . '/private/mathphp-units/vendor/autoload.php';
@@ -140,8 +141,17 @@ function runtimePackageState(): array
     ];
 }
 
-function renderLayout(string $title, string $content, string $active): string
+function renderLayout(string $page, string $content, string $active): string
 {
+    $title = $page === 'home' ? 'MathPHP — Expression evaluator for PHP' : ucwords(str_replace('-', ' ', $page)) . ' · MathPHP';
+    $description = match ($page) {
+        'home' => 'Evaluate mathematical expressions in PHP with explicit limits. Try the interactive playground and explore the API, units and worked examples.',
+        'docs' => 'Browse MathPHP guides for expression syntax, built-in functions, error handling and integration with PHP.',
+        'playground' => 'Try MathPHP in your browser. Evaluate an expression and explore the result, intermediate steps and plots.',
+        'pricing' => 'Support MathPHP through GitHub Sponsors and learn how to access optional PHP packages.',
+        'packages' => 'Compare the MathPHP core evaluator with optional packages for units, step-by-step explanations and visualizations.',
+        default => 'Explore ' . str_replace('-', ' ', $page) . ' in MathPHP with examples for PHP developers.',
+    };
     $cssHash = is_file(__DIR__ . '/assets/site.css') ? substr((string) hash_file('sha256', __DIR__ . '/assets/site.css'), 0, 12) : 'dev';
     $jsHash = is_file(__DIR__ . '/assets/site.js') ? substr((string) hash_file('sha256', __DIR__ . '/assets/site.js'), 0, 12) : 'dev';
     $groups = [
@@ -162,8 +172,9 @@ function renderLayout(string $title, string $content, string $active): string
 
     return '<!doctype html><html lang="en"><head><meta charset="utf-8">'
         . '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<meta name="description" content="MathPHP: a bounded scalar expression evaluator for PHP.">'
-        . '<title>' . e($title) . ' · MathPHP</title>'
+        . '<meta name="description" content="' . e($description) . '">'
+        . '<title>' . e($title) . '</title>'
+        . '<link rel="canonical" href="' . e(canonicalUrl($page)) . '">'
         . '<link rel="stylesheet" href="assets/site.css?v=' . $cssHash . '"></head><body>'
         . '<header class="site-header"><a class="brand" href="?page=home"><span class="brand-mark" aria-hidden="true">M</span><span>MathPHP</span><small class="brand-badge">PHP math library</small></a>'
         . '<button class="mobile-menu-toggle" type="button" aria-expanded="false" aria-controls="primary-menu"><span class="menu-icon" aria-hidden="true"><i></i><i></i><i></i></span><span>Menu</span></button>'
@@ -1554,8 +1565,7 @@ if (($_GET['api'] ?? '') === 'version') {
 }
 
 $page = $_GET['page'] ?? 'home';
-$guidePages = ['getting-started', 'grammar', 'functions', 'errors', 'limits', 'api', 'units-guide', 'explaining-steps', 'explaining-translations', 'explaining-equations', 'explaining-pde-2d', 'explaining-pde-elliptic-2d', 'explaining-pde-coupled', 'explaining-pde-wave-2d', 'explaining-bvp', 'explaining-systems', 'explaining-matrices', 'explaining-calculus', 'explaining-area', 'explaining-roots', 'explaining-statistics', 'visuals-plots', 'visuals-rendering', 'visuals-analysis'];
-$page = in_array($page, array_merge(['home', 'packages', 'explaining', 'visuals', 'units', 'docs', 'playground', 'pricing'], $guidePages), true) ? $page : 'home';
+$page = in_array($page, [...MAIN_PAGES, ...GUIDE_PAGES], true) ? $page : 'home';
 $content = match ($page) {
     'packages' => renderPackages(),
     'explaining', 'visuals', 'units' => renderPackage($page),
@@ -1565,9 +1575,9 @@ $content = match ($page) {
     default => renderHome(),
 };
 
-if (in_array($page, $guidePages, true)) {
+if (in_array($page, GUIDE_PAGES, true)) {
     $content = renderGuide($page);
 }
 
-$activePage = $page === 'explaining' || $page === 'units' ? 'packages' : (in_array($page, $guidePages, true) ? 'docs' : $page);
-echo renderLayout(ucfirst($page), $content, $activePage);
+$activePage = $page === 'explaining' || $page === 'units' ? 'packages' : (in_array($page, GUIDE_PAGES, true) ? 'docs' : $page);
+echo renderLayout($page, $content, $activePage);

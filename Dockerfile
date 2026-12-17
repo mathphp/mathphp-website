@@ -16,6 +16,9 @@ ARG BUILD_ID=units-refresh
 RUN echo "MathPHP website build ${BUILD_ID}"
 COPY --from=dependencies /build/vendor /app/vendor
 COPY public /app/public
+COPY pages.php /app/pages.php
+COPY tools/sitemap.php /app/tools/sitemap.php
+RUN php tools/sitemap.php > public/sitemap.xml
 COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN chmod 0755 /app/docker-entrypoint.sh
 
