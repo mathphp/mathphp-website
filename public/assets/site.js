@@ -648,7 +648,7 @@
     variables.value = example.dataset.variables || '{}';
     // Core has no conditions, so a branch needs the piecewise evaluator.
     if (!expression.value.startsWith('piecewise(')) run();
-    else if (!piecewiseButton.disabled) evaluatePiecewise();
+    else if (capabilityAvailable('piecewise') || !capabilitiesReady) evaluatePiecewise();
     else { beginRequest(); showResult('<strong>Piecewise examples need the explaining add-on.</strong>', 'result-error'); }
   }));
   expression.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') run(); });
