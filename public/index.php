@@ -26,6 +26,8 @@ use MathPHP\Math;
 use MathPHP\Exception\MathException;
 
 const WEBSITE_API_VERSION = '0.1';
+const API_MAX_BODY_BYTES = 65536;
+const API_MAX_SECONDS = 5;
 const SPONSOR_URL = 'https://github.com/sponsors/mathphp';
 const SPONSOR_ACCESS_URL = 'https://mathphp-sponsors.ulties.workers.dev';
 
@@ -463,6 +465,43 @@ function handleApiFailure(Throwable $error): void
     error_log((string) $error);
     http_response_code(500);
     echo json_encode(['ok' => false, 'code' => 'server.error', 'message' => 'The request could not be completed.'], JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Bound the work one unauthenticated request can cause.
+ *
+ * Analyzers limit each option on its own, but a long expression combined with
+ * many samples still multiplies into minutes of work.
+ */
+function limitApiRequest(): void
+{
+    if (strlen((string) file_get_contents('php://input', length: API_MAX_BODY_BYTES + 1)) > API_MAX_BODY_BYTES) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(413);
+        echo json_encode(['ok' => false, 'code' => 'limit.request_size', 'message' => 'The request is too large.'], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    // A fatal error must not print into the JSON response.
+    ini_set('display_errors', '0');
+    register_shutdown_function(static function (): void {
+        $error = error_get_last();
+        if ($error === null || $error['type'] !== E_ERROR || headers_sent()) {
+            return;
+        }
+        $limit = match (true) {
+            str_starts_with($error['message'], 'Maximum execution time') => 'limit.time',
+            str_starts_with($error['message'], 'Allowed memory size') => 'limit.memory',
+            default => null,
+        };
+        if ($limit === null) {
+            return;
+        }
+        // PHP has already set 500 here; http_response_code() would not replace it.
+        header('Content-Type: application/json; charset=utf-8', true, 503);
+        echo json_encode(['ok' => false, 'code' => $limit, 'message' => 'The calculation needs too much work. Try a shorter expression or fewer samples.'], JSON_THROW_ON_ERROR);
+    });
+    set_time_limit(API_MAX_SECONDS);
 }
 
 function handleUnknownApiRequest(): never
@@ -1474,6 +1513,7 @@ function handleVersionRequest(): never
 
 if (isset($_GET['api'])) {
     set_exception_handler(handleApiFailure(...));
+    limitApiRequest();
 }
 
 if (($_GET['api'] ?? '') === 'evaluate') {

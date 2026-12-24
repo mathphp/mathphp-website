@@ -38,4 +38,6 @@ else
     echo 'MATHPHP_PRIVATE_REPO_TOKEN is not set; continuing without optional packages.' >&2
 fi
 
+# One slow calculation must not block every other visitor.
+export PHP_CLI_SERVER_WORKERS="${PHP_CLI_SERVER_WORKERS:-4}"
 exec php -S 0.0.0.0:8080 -t public

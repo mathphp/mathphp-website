@@ -118,6 +118,13 @@ try {
         check(($capabilityAvailability[$id] ?? true) === $requireOptional, 'optional capability availability matches runtime for ' . $id);
     }
 
+    $oversized = requestJson($baseUrl, '/?api=evaluate', ['expression' => '1' . str_repeat(' ', 70000)]);
+    check($oversized['status'] === 413 && ($oversized['body']['code'] ?? null) === 'limit.request_size', 'oversized API requests are refused');
+    if ($requireOptional) {
+        $expensive = requestJson($baseUrl, '/?api=area', ['expression' => implode('+', array_fill(0, 500, 'sin(x)')), 'variable' => 'x', 'minimum' => 0, 'maximum' => 1, 'samples' => 1001]);
+        check($expensive['status'] === 503 && ($expensive['body']['code'] ?? null) === 'limit.time', 'expensive calculations stop at the time limit');
+    }
+
     $pageChecks = [
         '/' => 'Mathematics for PHP',
         '/?page=packages' => 'One core.',
