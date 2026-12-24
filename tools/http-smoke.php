@@ -164,6 +164,17 @@ try {
     $extendedFunctions = requestJson($baseUrl, '/?api=evaluate', ['expression' => 'cbrt(-8) + sec(0) + csc(π/2) + cot(π/4)', 'variables' => []]);
     check(($extendedFunctions['body']['ok'] ?? false) === true && abs((float) ($extendedFunctions['body']['result'] ?? NAN) - 1.0) < 1e-10, 'core evaluates cube root and reciprocal trigonometric functions');
 
+    foreach (['1e20' => '1.0e+20', '2.0^100' => '1.2676506002282e+30', '1e-10' => '1.0e-10', '100.0' => '100', '0.5' => '0.5'] as $expression => $display) {
+        $formatted = requestJson($baseUrl, '/?api=evaluate', ['expression' => (string) $expression]);
+        check(($formatted['body']['display'] ?? null) === $display, $expression . ' displays as ' . $display);
+    }
+    foreach (['reserved name' => ['pi' => 3], 'malformed name' => ['bad name' => 3]] as $label => $variables) {
+        $invalid = requestJson($baseUrl, '/?api=evaluate', ['expression' => '1', 'variables' => $variables]);
+        check($invalid['status'] === 200 && ($invalid['body']['code'] ?? null) === 'input.invalid_variables', 'evaluate reports a variable with a ' . $label);
+    }
+    $unknownApi = requestJson($baseUrl, '/?api=does-not-exist');
+    check($unknownApi['status'] === 404 && ($unknownApi['body']['code'] ?? null) === 'api.not_found', 'unknown API operations return a JSON 404');
+    check(requestText($baseUrl, '/?page=does-not-exist')['status'] === 404, 'unknown pages return HTTP 404');
     $error = requestJson($baseUrl, '/?api=evaluate', ['expression' => '10 / 0', 'variables' => []]);
     check(($error['body']['ok'] ?? true) === false && is_string($error['body']['code'] ?? null), 'core returns a structured arithmetic error');
 

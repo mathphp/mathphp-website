@@ -40,11 +40,8 @@ function formatResult(int|float $result): string
         return (string) $result;
     }
 
-    $formatted = sprintf('%.14g', $result);
-
-    return str_contains($formatted, '.')
-        ? rtrim(rtrim($formatted, '0'), '.')
-        : $formatted;
+    // %g already drops insignificant zeros; trimming again would corrupt exponents.
+    return sprintf('%.14g', $result);
 }
 
 /**
@@ -446,7 +443,33 @@ function handleEvaluationRequest(): never
     } catch (MathException $error) {
         $span = $error->span();
         echo json_encode(['ok' => false, 'code' => $error->errorCode(), 'message' => $error->getMessage(), 'span' => [$span->start, $span->end]], JSON_THROW_ON_ERROR);
+    } catch (InvalidArgumentException $error) {
+        // Core rejects reserved, malformed, and non-finite variables.
+        echo json_encode(['ok' => false, 'code' => 'input.invalid_variables', 'message' => $error->getMessage(), 'span' => [0, 0]], JSON_THROW_ON_ERROR);
     }
+    exit;
+}
+
+/** Keep the JSON contract when a handler does not catch its own failure. */
+function handleApiFailure(Throwable $error): void
+{
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    if ($error instanceof InvalidArgumentException) {
+        echo json_encode(['ok' => false, 'code' => 'input.invalid_request', 'message' => $error->getMessage()], JSON_THROW_ON_ERROR);
+        return;
+    }
+    error_log((string) $error);
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'code' => 'server.error', 'message' => 'The request could not be completed.'], JSON_THROW_ON_ERROR);
+}
+
+function handleUnknownApiRequest(): never
+{
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(404);
+    echo json_encode(['ok' => false, 'code' => 'api.not_found', 'message' => 'Unknown API operation.'], JSON_THROW_ON_ERROR);
     exit;
 }
 
@@ -1449,6 +1472,10 @@ function handleVersionRequest(): never
     exit;
 }
 
+if (isset($_GET['api'])) {
+    set_exception_handler(handleApiFailure(...));
+}
+
 if (($_GET['api'] ?? '') === 'evaluate') {
     handleEvaluationRequest();
 }
@@ -1564,8 +1591,15 @@ if (($_GET['api'] ?? '') === 'version') {
     handleVersionRequest();
 }
 
+if (isset($_GET['api'])) {
+    handleUnknownApiRequest();
+}
+
 $page = $_GET['page'] ?? 'home';
-$page = in_array($page, [...MAIN_PAGES, ...GUIDE_PAGES], true) ? $page : 'home';
+if (!in_array($page, [...MAIN_PAGES, ...GUIDE_PAGES], true)) {
+    http_response_code(404);
+    $page = 'home';
+}
 $content = match ($page) {
     'packages' => renderPackages(),
     'explaining', 'visuals', 'units' => renderPackage($page),
