@@ -36,6 +36,8 @@ jobs:
         run: node --check public/assets/site.js
       - name: Check browser rendering contract
         run: php tools/site-js-contract.php
+      - name: Check text contrast contract
+        run: php tools/css-contrast-contract.php
       - name: Check container entrypoint syntax
         run: sh -n docker-entrypoint.sh
       - name: Check optional package autoload order
