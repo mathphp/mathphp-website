@@ -26,6 +26,8 @@ use MathPHP\Math;
 use MathPHP\Exception\MathException;
 
 const WEBSITE_API_VERSION = '0.1';
+const API_MAX_BODY_BYTES = 65536;
+const API_MAX_SECONDS = 5;
 const SPONSOR_URL = 'https://github.com/sponsors/mathphp';
 const SPONSOR_ACCESS_URL = 'https://mathphp-sponsors.ulties.workers.dev';
 
@@ -40,11 +42,8 @@ function formatResult(int|float $result): string
         return (string) $result;
     }
 
-    $formatted = sprintf('%.14g', $result);
-
-    return str_contains($formatted, '.')
-        ? rtrim(rtrim($formatted, '0'), '.')
-        : $formatted;
+    // %g already drops insignificant zeros; trimming again would corrupt exponents.
+    return sprintf('%.14g', $result);
 }
 
 /**
@@ -221,8 +220,8 @@ function renderPackage(string $package): string
         ? '<div class="package-code"><span class="code-comment">// explain a scalar expression</span><br><span class="code-keyword">$result</span> = (<span class="code-keyword">new</span> Explainer(Translations::create(<span class="code-string">\'en\'</span>)))-&gt;explain(<span class="code-string">\'(5*2)*2\'</span>);<br><br><span class="code-comment">// solve a mixed equation numerically</span><br><span class="code-keyword">$roots</span> = (<span class="code-keyword">new</span> NumericalEquationAnalyzer())-&gt;analyze(<span class="code-string">\'sin(x) = x / 2\'</span>, <span class="code-string">\'x\'</span>, -8, 8);</div>'
         : ($units ? '<div class="package-code"><span class="code-comment">// normalize compatible quantities</span><br><span class="code-keyword">$total</span> = UnitMath::evaluate(<span class="code-string">\'2m * 6 + 200cm\'</span>);<br><span class="code-comment">// 14 m</span><br><span class="code-keyword">$distance</span> = UnitMath::evaluate(<span class="code-string">\'25m to km\'</span>);<br><span class="code-comment">// 0.025 km</span></div>' : '<div class="package-code"><span class="code-comment">// keep data and presentation separate</span><br><span class="code-keyword">$plot</span> = (<span class="code-keyword">new</span> Plotter())-&gt;plot(<span class="code-string">\'sin(x)\'</span>, <span class="code-string">\'x\'</span>, 0, 6.28);</div>');
     $install = $explaining
-        ? '<div class="package-code package-install"><span class="code-comment"># add approved private VCS sources</span><br>composer config repositories.mathphp-visuals vcs https://github.com/mathphp/mathphp-visuals.git<br>composer config repositories.mathphp-explaining vcs https://github.com/mathphp/mathphp-explaining.git<br>composer require mathphp/mathphp-visuals:^0.3 mathphp/mathphp-explaining:^0.40</div>'
-        : ($units ? '<div class="package-code package-install"><span class="code-comment"># add the approved private VCS source</span><br>composer config repositories.mathphp-units vcs https://github.com/mathphp/mathphp-units.git<br>composer require mathphp/mathphp-units:^0.3</div>' : '<div class="package-code package-install"><span class="code-comment"># add the approved private VCS source</span><br>composer config repositories.mathphp-visuals vcs https://github.com/mathphp/mathphp-visuals.git<br>composer require mathphp/mathphp-visuals:^0.3</div>');
+        ? '<div class="package-code package-install"><span class="code-comment"># add approved private VCS sources</span><br>composer config repositories.mathphp vcs https://github.com/mathphp/mathphp.git<br>composer config repositories.mathphp-visuals vcs https://github.com/mathphp/mathphp-visuals.git<br>composer config repositories.mathphp-explaining vcs https://github.com/mathphp/mathphp-explaining.git<br>composer require mathphp/mathphp-visuals:^0.3 mathphp/mathphp-explaining:^0.40</div>'
+        : ($units ? '<div class="package-code package-install"><span class="code-comment"># add the approved private VCS source</span><br>composer config repositories.mathphp vcs https://github.com/mathphp/mathphp.git<br>composer config repositories.mathphp-units vcs https://github.com/mathphp/mathphp-units.git<br>composer require mathphp/mathphp-units:^0.3</div>' : '<div class="package-code package-install"><span class="code-comment"># add the approved private VCS source</span><br>composer config repositories.mathphp vcs https://github.com/mathphp/mathphp.git<br>composer config repositories.mathphp-visuals vcs https://github.com/mathphp/mathphp-visuals.git<br>composer require mathphp/mathphp-visuals:^0.3</div>');
     $showcase = $explaining
         ? '<div class="showcase-card showcase-card-dark"><div class="showcase-top"><span>Expression</span><code>(5 × 2) × 2</code></div><ol class="step-list light"><li><span class="step-index">1</span><span><strong>Multiply 5 by 2</strong><small>5 × 2 = 10</small></span><b>10</b></li><li><span class="step-index">2</span><span><strong>Multiply the partial result by 2</strong><small>10 × 2 = 20</small></span><b>20</b></li></ol><div class="showcase-result"><span>Final result</span><strong>20</strong></div></div>'
         : ($units ? '<div class="showcase-card showcase-card-dark"><div class="showcase-top"><span>Normalize or convert</span><code>25m to km</code></div><ol class="step-list light"><li><span class="step-index">1</span><span><strong>Read the source quantity</strong><small>25 m is stored as 25 base metres</small></span><b>25 m</b></li><li><span class="step-index">2</span><span><strong>Convert the display unit</strong><small>1 km = 1000 m · 25 ÷ 1000</small></span><b>0.025 km</b></li></ol><div class="showcase-result"><span>Converted quantity</span><strong>0.025 km</strong></div></div>' : '<div class="showcase-card showcase-card-mint"><div class="showcase-top"><span>Plot model</span><code>sin(x)</code></div><div class="mini-chart"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div><div class="showcase-metrics"><span><b>128</b> samples</span><span><b>SVG</b> fallback</span><span><b>0 → 6.28</b> domain</span></div></div>');
@@ -310,12 +309,12 @@ function renderGuide(string $guide): string
         return '<section class="page-intro wrap"><div class="eyebrow"><span class="eyebrow-dot"></span>Units add-on</div><h1>Expressions with<br><em>something to measure.</em></h1><p>Use explicit quantities in metres, areas, litres, mass, time, temperature, angles, and speeds. The add-on converts compatible values before arithmetic and rejects dimension mistakes.</p></section><section class="guide-page wrap"><div class="guide-content guide-content-wide"><h2>Start with a quantity</h2><p>Install the private package, then evaluate the expression through <code>UnitMath</code>:</p><pre class="code-block"><code><span class="code-keyword">$quantity</span> = UnitMath::evaluate(<span class="code-string">\'2m * 6 + 200cm\'</span>);<br><span class="code-comment">// 14 m</span></code></pre><h2>Convert when the output needs a specific unit</h2><p>Use the explicit <code>to</code> operator to change the display unit while keeping the normalized value:</p><pre class="code-block"><code><span class="code-keyword">$distance</span> = UnitMath::evaluate(<span class="code-string">\'25m to km\'</span>);<br><span class="code-comment">// 0.025 km</span></code></pre><h2>Derived quantities work the same way</h2><p>Square and cubic lengths, litres, and registered speeds share dimensions, so compatible values can be combined or converted:</p><pre class="code-block"><code>UnitMath::evaluate(<span class="code-string">\'1L + 500mL\'</span>); <span class="code-comment">// 1.5 L</span><br>UnitMath::evaluate(<span class="code-string">\'60mph to kmh\'</span>); <span class="code-comment">// 96.56064 kmh</span></code></pre><h2>Conversions happen before addition</h2><p><code>200cm</code> is normalized to two metres, so it can be added to <code>12m</code>. Adding <code>2m + 3s</code> fails with the stable <code>units.incompatible_addition</code> error instead of returning a meaningless number.</p><h2>Temperature offsets stay explicit</h2><p>Absolute readings such as <code>20C</code> and <code>10C</code> cannot be added. Subtracting them gives a Kelvin difference: <code>20C - 10C</code> returns <code>10 K</code>; convert with <code>0C to F</code> for <code>32 F</code>.</p><h2>Keep the model in your API</h2><p>A quantity serializes as its normalized numeric value, display unit, dimensions, and formatted label. Pass that object to the explaining add-on to produce translated unit steps, or to the visuals add-on for unit-labelled axes.</p><div class="guide-note"><strong>Scope:</strong><span>The core <code>mathphp/mathphp</code> package remains scalar-only. Units are an opt-in grammar and dependency.</span></div><a class="button button-primary" href="?page=units">See the package details <span>→</span></a></div></section>';
     }
     $guides = [
-        'getting-started' => ['Core guide', 'Getting started', 'Install the core package, make a safe evaluation, and understand where the rest of the guide fits.', '<h2>One dependency. One public call.</h2><p>MathPHP is designed to sit behind a form, rule editor, API, or pricing calculation. Start with the bounded core, then add the private layers only when your product needs them.</p><pre class="code-block"><code><span class="code-comment">// composer require mathphp/mathphp</span><br><span class="code-keyword">$total</span> = Math::evaluate(<span class="code-string">\'subtotal * (1 + tax)\'</span>, [<span class="code-string">\'subtotal\'</span> =&gt; 42.5, <span class="code-string">\'tax\'</span> =&gt; 0.2]);</code></pre><div class="guide-note"><strong>Next:</strong><span>Learn the <a href="?page=grammar">grammar</a>, then wire the <a href="?page=api">PHP API</a> into your application.</span></div>'],
+        'getting-started' => ['Core guide', 'Getting started', 'Install the core package, make a safe evaluation, and understand where the rest of the guide fits.', '<h2>One dependency. One public call.</h2><p>MathPHP is designed to sit behind a form, rule editor, API, or pricing calculation. Start with the bounded core, then add the private layers only when your product needs them.</p><pre class="code-block"><code><span class="code-comment">// composer config repositories.mathphp vcs https://github.com/mathphp/mathphp.git<br>// composer require mathphp/mathphp:^0.3</span><br><span class="code-keyword">$total</span> = Math::evaluate(<span class="code-string">\'subtotal * (1 + tax)\'</span>, [<span class="code-string">\'subtotal\'</span> =&gt; 42.5, <span class="code-string">\'tax\'</span> =&gt; 0.2]);</code></pre><div class="guide-note"><strong>Next:</strong><span>Learn the <a href="?page=grammar">grammar</a>, then wire the <a href="?page=api">PHP API</a> into your application.</span></div>'],
         'grammar' => ['Core feature', 'Grammar & precedence', 'Build expressions people can read: numbers, variables, grouping, operators, and deliberate precedence.', '<h2>From text to a typed result.</h2><p>MathPHP accepts a small expression language and turns it into an immutable AST before evaluation. Multiplication binds tighter than addition, exponentiation is right-associative, and unary signs have explicit rules.</p><pre class="code-block"><code><span class="code-keyword">$result</span> = Math::evaluate(<span class="code-string">\'gross * (1 - discount)\'</span>, [<span class="code-string">\'gross\'</span> =&gt; 125, <span class="code-string">\'discount\'</span> =&gt; 0.2]);</code></pre><div class="guide-note"><strong>Try it:</strong><span><code>2^3^2</code> is <code>512</code>; <code>-2^2</code> is <code>-4</code>.</span></div>'],
         'functions' => ['Core feature', 'Functions & variables', 'Use a focused allowlist of math functions and pass values explicitly from your application.', '<h2>Small allowlist, predictable domains.</h2><p>Built-ins such as <code>sqrt</code>, <code>sin</code>, <code>cos</code>, <code>ln</code>, and two-argument <code>log</code> are validated for arity and domain before execution. Variables are supplied per call and never read from global PHP state. Register <code>tan</code>, <code>min</code>, or domain-specific functions explicitly when your application needs them.</p><div class="guide-grid"><div><span class="feature-number">01</span><h3>Pass values</h3><p>Keep user input separate from trusted application data.</p></div><div><span class="feature-number">02</span><h3>Register safely</h3><p>Add a custom function with an explicit name, arity, and callback.</p></div></div><a class="button button-secondary" href="?page=playground">Try a function <span>↗</span></a>'],
         'errors' => ['Core feature', 'Errors & source spans', 'Make invalid input useful with stable error codes, exact spans, and phase-aware exceptions.', '<h2>Failures you can design around.</h2><p>Lexing, parsing, and evaluation errors are represented by <code>MathException</code> subclasses. Every expression error carries a stable code and a source span so your form can underline the exact problem.</p><div class="error-grid"><div><code>lex.malformed_number</code><span>Invalid numeric token</span></div><div><code>parse.unexpected_token</code><span>Expression structure is invalid</span></div><div><code>eval.division_by_zero</code><span>Division or modulo by zero</span></div><div><code>eval.integer_overflow</code><span>Exact integer result cannot fit</span></div></div>'],
         'limits' => ['Core feature', 'Resource limits', 'Bound work before it grows: expression length, nesting, arguments, exponents, and factorial inputs.', '<h2>Fail closed by configuration.</h2><p>EvaluationOptions lets you choose bounded defaults for your product. Limits are checked before expensive work and return ordinary source-aware errors instead of timeouts or runaway allocations.</p><div class="guide-grid"><div><span class="feature-number">Expression</span><h3>Length & depth</h3><p>Protect parsers and user interfaces from oversized or deeply nested input.</p></div><div><span class="feature-number">Evaluation</span><h3>Magnitude & calls</h3><p>Bound exponents, factorials, and function argument counts.</p></div></div>'],
-        'api' => ['Core feature', 'PHP API & integration', 'Install the core package, evaluate safely, and add instrumentation without coupling your application to internals.', '<h2>One public facade.</h2><p>Keep your integration small: install through Composer, call <code>Math::evaluate()</code>, and catch <code>MathException</code>. The observer seam is available when a separate explaining or telemetry layer needs evaluation events.</p><pre class="code-block"><code><span class="code-comment">// composer require mathphp/mathphp</span><br><span class="code-keyword">$result</span> = Math::evaluate(<span class="code-string">\'2 * (3 + 4)\'</span>);</code></pre><a class="button button-primary" href="?page=playground">Open playground <span>↗</span></a>'],
+        'api' => ['Core feature', 'PHP API & integration', 'Install the core package, evaluate safely, and add instrumentation without coupling your application to internals.', '<h2>One public facade.</h2><p>Keep your integration small: install through Composer, call <code>Math::evaluate()</code>, and catch <code>MathException</code>. The observer seam is available when a separate explaining or telemetry layer needs evaluation events.</p><pre class="code-block"><code><span class="code-comment">// composer config repositories.mathphp vcs https://github.com/mathphp/mathphp.git<br>// composer require mathphp/mathphp:^0.3</span><br><span class="code-keyword">$result</span> = Math::evaluate(<span class="code-string">\'2 * (3 + 4)\'</span>);</code></pre><a class="button button-primary" href="?page=playground">Open playground <span>↗</span></a>'],
         'explaining-steps' => ['Explaining add-on', 'Step-by-step evaluation', 'Turn one result into an ordered lesson with operations, substitutions, partial values, and exact source spans.', '<h2>Show the path, not just the destination.</h2><p>The explainer observes the same AST evaluation as Core and emits deterministic post-order steps. Each step can be rendered as a card, narrated aloud, or stored for an audit trail.</p><div class="guide-step-demo"><span>01</span><div><strong>Multiply 5 by 2</strong><small>5 × 2 = 10</small></div><b>10</b></div><div class="guide-step-demo"><span>02</span><div><strong>Multiply the partial result by 2</strong><small>10 × 2 = 20</small></div><b>20</b></div>'],
         'explaining-translations' => ['Explaining add-on', 'Translations & observers', 'Deliver the same explanation in English, Danish, or your own catalogue without changing evaluation semantics.', '<h2>Translate presentation, not mathematics.</h2><p>Step data carries stable keys and values. Choose a locale at the edge of your application, extend the catalogue when needed, and keep your domain logic language-neutral.</p><pre class="code-block"><code><span class="code-keyword">$translator</span> = Translations::create(<span class="code-string">\'da\'</span>);<br><span class="code-keyword">$explanation</span> = (<span class="code-keyword">new</span> Explainer(<span class="code-keyword">$translator</span>))-&gt;explain(<span class="code-string">\'(5*2)*2\'</span>);</code></pre>'],
         'visuals-plots' => ['Visuals add-on', 'Plots & sampling', 'Turn a formula into renderer-neutral samples, domains, labels, and an accessible fallback.', '<h2>Data first. Pixels second.</h2><p>Plot models are plain data your frontend can draw with SVG, Canvas, or a chart library. Sampling and domain metadata stay consistent even when the renderer changes.</p><pre class="code-block"><code><span class="code-keyword">$plot</span> = (<span class="code-keyword">new</span> Plotter())-&gt;plot(<span class="code-string">\'sin(x)\'</span>, <span class="code-string">\'x\'</span>, 0, 6.28);</code></pre><div class="guide-note"><strong>Fallback included:</strong><span>Generate accessible SVG or image-ready data when no chart library is available.</span></div>'],
@@ -356,7 +355,7 @@ function renderGuide(string $guide): string
 function renderPlayground(): string
 {
     return '<section class="page-intro playground-intro wrap"><div class="eyebrow"><span class="eyebrow-dot"></span>Interactive evaluator</div><h1>Make a calculation.<br><em>See its edges.</em></h1><p>Try the same engines your PHP application calls. Choose Core or Units, or let the Playground detect quantity expressions automatically.</p></section>'
-        . '<section class="playground wrap" data-playground><div class="editor-panel"><div class="panel-heading"><span>Expression</span><span class="panel-hint">⌘ ↵ to evaluate</span></div><textarea id="expression" spellcheck="false">(5*2)*2</textarea><div class="panel-heading variables-heading"><span>Variables <small>JSON object</small></span><span class="playground-controls"><label class="locale-label" for="engine">Engine <select id="engine"><option value="auto">Auto</option><option value="core">Core</option><option value="units">Units</option></select><small id="engine-hint" class="engine-hint" aria-live="polite">Auto chooses from the expression</small></label><label class="locale-label" for="locale">Language <select id="locale"><option value="en">English</option><option value="da">Dansk</option></select></label></span></div><textarea id="variables" spellcheck="false">{}</textarea><div class="action-row"><button class="button button-primary evaluate-button" id="evaluate">Evaluate <span>↗</span></button><button class="button button-secondary" id="explain">Explain steps <span>✦</span></button><button class="button button-secondary" id="piecewise">Piecewise branch <span>⌘</span></button><button class="button button-secondary" id="plot">Plot function <span>⌁</span></button></div><div class="action-row calculus-actions"><button class="button button-secondary" id="derivative">Derivative <span>′</span></button><button class="button button-secondary" id="integral">Antiderivative <span>∫</span></button><button class="button button-secondary" id="area">Area 0→1 <span>∫</span></button><button class="button button-secondary" id="root-find">Find root 0→2 <span>≈</span></button></div><div class="equation-tool"><div class="panel-heading"><span>Equation analysis</span><span class="panel-hint">partial solving is honest</span></div><input id="equation" value="x^y = z" aria-label="Equation"><button class="button button-secondary" id="analyze">Analyze equation <span>∑</span></button></div><div class="equation-tool"><div class="panel-heading"><span>Linear system</span><span class="panel-hint">two equations, two unknowns</span></div><textarea id="system" aria-label="Linear system">2x + 3y = 8; x - y = 1</textarea><button class="button button-secondary" id="analyze-system">Analyze system <span>▦</span></button></div><div class="equation-tool"><div class="panel-heading"><span>Matrix</span><span class="panel-hint">JSON 2×2</span></div><textarea id="matrix" aria-label="Matrix">[[1,2],[3,4]]</textarea><button class="button button-secondary" id="analyze-matrix">Analyze matrix <span>▦</span></button></div><div class="examples"><span>Try an example</span><button type="button" data-example="(5*2)*2">(5*2)*2</button><button type="button" data-example="sqrt(144) + abs(-3)">sqrt(144) + abs(-3)</button><button type="button" data-example="2^3^2">2^3^2</button><button type="button" data-example="piecewise(x < 0: -x; otherwise: x)">piecewise · absolute value</button><button type="button" data-example="10 / 0">10 / 0</button><button type="button" data-example="2m * 6 + 200cm">2m × 6 + 200cm</button><button type="button" data-example="25m to km">25m → km</button></div></div><div class="result-panel"><div class="panel-heading"><span id="result-heading">Result</span><span class="result-live"><i></i> live</span></div><div class="result-empty" id="result"><span class="result-symbol">∑</span><strong>Your result will appear here.</strong><span>Evaluate normally, or reveal each operation one step at a time.</span></div><div class="result-meta"><span id="result-engine">MathPHP evaluator</span><span>PHP 8.2+</span></div></div></section>';
+        . '<section class="playground wrap" data-playground><div class="editor-panel"><div class="panel-heading"><span>Expression</span><span class="panel-hint">⌘ ↵ to evaluate</span></div><textarea id="expression" aria-label="Expression" spellcheck="false">(5*2)*2</textarea><div class="panel-heading variables-heading"><span>Variables <small>JSON object</small></span><span class="playground-controls"><label class="locale-label" for="engine">Engine <select id="engine"><option value="auto">Auto</option><option value="core">Core</option><option value="units">Units</option></select><small id="engine-hint" class="engine-hint" aria-live="polite">Auto chooses from the expression</small></label><label class="locale-label" for="locale">Language <select id="locale"><option value="en">English</option><option value="da">Dansk</option></select></label></span></div><textarea id="variables" aria-label="Variables as a JSON object" spellcheck="false">{}</textarea><div class="action-row"><button class="button button-primary evaluate-button" id="evaluate">Evaluate <span>↗</span></button><button class="button button-secondary" id="explain">Explain steps <span>✦</span></button><button class="button button-secondary" id="piecewise">Piecewise branch <span>⌘</span></button><button class="button button-secondary" id="plot">Plot function <span>⌁</span></button></div><div class="action-row calculus-actions"><button class="button button-secondary" id="derivative">Derivative <span>′</span></button><button class="button button-secondary" id="integral">Antiderivative <span>∫</span></button><button class="button button-secondary" id="area">Area 0→1 <span>∫</span></button><button class="button button-secondary" id="root-find">Find root 0→2 <span>≈</span></button></div><div class="equation-tool"><div class="panel-heading"><span>Equation analysis</span><span class="panel-hint">partial solving is honest</span></div><input id="equation" value="x^y = z" aria-label="Equation"><button class="button button-secondary" id="analyze">Analyze equation <span>∑</span></button></div><div class="equation-tool"><div class="panel-heading"><span>Linear system</span><span class="panel-hint">two equations, two unknowns</span></div><textarea id="system" aria-label="Linear system">2x + 3y = 8; x - y = 1</textarea><button class="button button-secondary" id="analyze-system">Analyze system <span>▦</span></button></div><div class="equation-tool"><div class="panel-heading"><span>Matrix</span><span class="panel-hint">JSON 2×2</span></div><textarea id="matrix" aria-label="Matrix">[[1,2],[3,4]]</textarea><button class="button button-secondary" id="analyze-matrix">Analyze matrix <span>▦</span></button></div><div class="examples"><span>Try an example</span><button type="button" data-example="(5*2)*2">(5*2)*2</button><button type="button" data-example="sqrt(144) + abs(-3)">sqrt(144) + abs(-3)</button><button type="button" data-example="2^3^2">2^3^2</button><button type="button" data-example="piecewise(x < 0: -x; otherwise: x)" data-variables="{&quot;x&quot;:-3}">piecewise · absolute value</button><button type="button" data-example="10 / 0">10 / 0</button><button type="button" data-example="2m * 6 + 200cm">2m × 6 + 200cm</button><button type="button" data-example="25m to km">25m → km</button></div></div><div class="result-panel"><div class="panel-heading"><span id="result-heading">Result</span><span class="result-live"><i></i> live</span></div><div class="result-empty" id="result"><span class="result-symbol">∑</span><strong>Your result will appear here.</strong><span>Evaluate normally, or reveal each operation one step at a time.</span></div><div class="result-meta"><span id="result-engine">MathPHP evaluator</span><span>PHP 8.2+</span></div></div></section>';
 }
 
 /**
@@ -446,7 +445,70 @@ function handleEvaluationRequest(): never
     } catch (MathException $error) {
         $span = $error->span();
         echo json_encode(['ok' => false, 'code' => $error->errorCode(), 'message' => $error->getMessage(), 'span' => [$span->start, $span->end]], JSON_THROW_ON_ERROR);
+    } catch (InvalidArgumentException $error) {
+        // Core rejects reserved, malformed, and non-finite variables.
+        echo json_encode(['ok' => false, 'code' => 'input.invalid_variables', 'message' => $error->getMessage(), 'span' => [0, 0]], JSON_THROW_ON_ERROR);
     }
+    exit;
+}
+
+/** Keep the JSON contract when a handler does not catch its own failure. */
+function handleApiFailure(Throwable $error): void
+{
+    if (!headers_sent()) {
+        header('Content-Type: application/json; charset=utf-8');
+    }
+    if ($error instanceof InvalidArgumentException) {
+        echo json_encode(['ok' => false, 'code' => 'input.invalid_request', 'message' => $error->getMessage()], JSON_THROW_ON_ERROR);
+        return;
+    }
+    error_log((string) $error);
+    http_response_code(500);
+    echo json_encode(['ok' => false, 'code' => 'server.error', 'message' => 'The request could not be completed.'], JSON_THROW_ON_ERROR);
+}
+
+/**
+ * Bound the work one unauthenticated request can cause.
+ *
+ * Analyzers limit each option on its own, but a long expression combined with
+ * many samples still multiplies into minutes of work.
+ */
+function limitApiRequest(): void
+{
+    if (strlen((string) file_get_contents('php://input', length: API_MAX_BODY_BYTES + 1)) > API_MAX_BODY_BYTES) {
+        header('Content-Type: application/json; charset=utf-8');
+        http_response_code(413);
+        echo json_encode(['ok' => false, 'code' => 'limit.request_size', 'message' => 'The request is too large.'], JSON_THROW_ON_ERROR);
+        exit;
+    }
+
+    // A fatal error must not print into the JSON response.
+    ini_set('display_errors', '0');
+    register_shutdown_function(static function (): void {
+        $error = error_get_last();
+        if ($error === null || $error['type'] !== E_ERROR || headers_sent()) {
+            return;
+        }
+        $limit = match (true) {
+            str_starts_with($error['message'], 'Maximum execution time') => 'limit.time',
+            str_starts_with($error['message'], 'Allowed memory size') => 'limit.memory',
+            default => null,
+        };
+        if ($limit === null) {
+            return;
+        }
+        // PHP has already set 500 here; http_response_code() would not replace it.
+        header('Content-Type: application/json; charset=utf-8', true, 503);
+        echo json_encode(['ok' => false, 'code' => $limit, 'message' => 'The calculation needs too much work. Try a shorter expression or fewer samples.'], JSON_THROW_ON_ERROR);
+    });
+    set_time_limit(API_MAX_SECONDS);
+}
+
+function handleUnknownApiRequest(): never
+{
+    header('Content-Type: application/json; charset=utf-8');
+    http_response_code(404);
+    echo json_encode(['ok' => false, 'code' => 'api.not_found', 'message' => 'Unknown API operation.'], JSON_THROW_ON_ERROR);
     exit;
 }
 
@@ -1449,6 +1511,11 @@ function handleVersionRequest(): never
     exit;
 }
 
+if (isset($_GET['api'])) {
+    set_exception_handler(handleApiFailure(...));
+    limitApiRequest();
+}
+
 if (($_GET['api'] ?? '') === 'evaluate') {
     handleEvaluationRequest();
 }
@@ -1564,8 +1631,15 @@ if (($_GET['api'] ?? '') === 'version') {
     handleVersionRequest();
 }
 
+if (isset($_GET['api'])) {
+    handleUnknownApiRequest();
+}
+
 $page = $_GET['page'] ?? 'home';
-$page = in_array($page, [...MAIN_PAGES, ...GUIDE_PAGES], true) ? $page : 'home';
+if (!in_array($page, [...MAIN_PAGES, ...GUIDE_PAGES], true)) {
+    http_response_code(404);
+    $page = 'home';
+}
 $content = match ($page) {
     'packages' => renderPackages(),
     'explaining', 'visuals', 'units' => renderPackage($page),

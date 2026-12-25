@@ -44,6 +44,12 @@ core evaluator remain usable.
   distinguish an installed optional add-on from an endpoint that will return an
   explicit `*.unavailable` response.
 
+Every API request is bounded: bodies above 64 KiB return `413` with
+`limit.request_size`, and a calculation that needs more than 5 seconds of CPU
+time returns `503` with `limit.time`. The container serves requests with
+`PHP_CLI_SERVER_WORKERS` processes (default `4`), so one slow calculation does
+not block the site. There is no per-client rate limit; add one at the proxy.
+
 Health keeps its existing boolean package fields for simple probes and adds
 `packageVersions` for release diagnostics. Version data is read from the
 runtime lockfiles (or Composer metadata for the core), so operators can match

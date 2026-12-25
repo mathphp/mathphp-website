@@ -283,7 +283,7 @@
   };
 
   let requestSerial = 0;
-  const beginRequest = () => { requestSerial += 1; return requestSerial; };
+  const beginRequest = () => { requestSerial += 1; resultHeading.textContent = 'Result'; return requestSerial; };
   const isCurrentRequest = (serial) => serial === requestSerial;
 
   const setEngineMeta = (value) => {
@@ -643,7 +643,14 @@
   matrixButton.addEventListener('click', analyzeMatrix);
   engine?.addEventListener('change', refreshCapabilityControls);
   expression.addEventListener('input', refreshCapabilityControls);
-  root.querySelectorAll('[data-example]').forEach((example) => example.addEventListener('click', () => { expression.value = example.dataset.example; run(); }));
+  root.querySelectorAll('[data-example]').forEach((example) => example.addEventListener('click', () => {
+    expression.value = example.dataset.example;
+    variables.value = example.dataset.variables || '{}';
+    // Core has no conditions, so a branch needs the piecewise evaluator.
+    if (!expression.value.startsWith('piecewise(')) run();
+    else if (capabilityAvailable('piecewise') || !capabilitiesReady) evaluatePiecewise();
+    else { beginRequest(); showResult('<strong>Piecewise examples need the explaining add-on.</strong>', 'result-error'); }
+  }));
   expression.addEventListener('keydown', (event) => { if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') run(); });
   refreshCapabilityControls();
   loadCapabilities();
